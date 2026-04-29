@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>逃亡</title>
+    <style>
+        body { background-color: #1a1a1a; color: white; text-align: center; font-family: 'Segoe UI', Tahoma, sans-serif; overflow: hidden; margin: 0; }
+        canvas { background-color: #2d3436; display: block; }
+        canvas:hover { cursor: crosshair; }
+        
+        #xpBarContainer { position: absolute; top: 0; left: 0; width: 100%; height: 10px; background: #333; z-index: 10; }
+        #xpBarFill { width: 0%; height: 100%; background: #3498db; transition: width 0.2s; }
+        #levelText { position: absolute; top: 12px; width: 100%; text-align: center; font-weight: bold; color: #3498db; font-size: 18px; text-shadow: 1px 1px 2px black; pointer-events: none; z-index: 10;}
+
+        #ui { display: none; position: absolute; top: 35px; left: 10px; pointer-events: none; text-align: left; background: rgba(0,0,0,0.75); padding: 15px; border-radius: 8px; border: 1px solid #555; z-index: 5;}
+        .stat { margin: 5px 0; font-weight: bold; font-size: 16px; }
+        .hint { font-size: 13px; color: #ccc; margin-top: 10px; line-height: 1.6; }
+        #warning { font-weight: bold; margin-top: 10px; font-size: 18px; }
+        #heatUI { font-weight: bold; margin-top: 5px; }
+
+        #levelUpScreen { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 20; justify-content: center; align-items: center; flex-direction: column; }
+        #levelUpTitle { font-size: 40px; color: #f1c40f; margin-bottom: 30px; font-weight: bold; text-shadow: 0 0 10px rgba(241, 196, 15, 0.5); }
+        .cards-container { display: flex; gap: 20px; }
+        .card { background: #2c3e50; border: 2px solid #34495e; border-radius: 10px; width: 220px; padding: 20px; cursor: pointer; transition: transform 0.1s, border-color 0.1s; display: flex; flex-direction: column; align-items: center; text-align: center; }
+        .card:hover { transform: translateY(-5px); border-color: #f1c40f; background: #34495e; }
+        .card-title { font-size: 20px; font-weight: bold; margin-bottom: 10px; color: #ecf0f1; }
+        .card-desc { font-size: 14px; color: #bdc3c7; white-space: pre-line; }
+        
+        .highlight-key { color: #f1c40f; font-weight: bold; }
+
+        /* 角色选择大厅 UI */
+        #charSelectUI {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 30; 
+            flex-direction: column; justify-content: center; align-items: center; 
+        }
+        
+        /* 局外仓库数据展示 */
+        #metaInventory {
+            position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.6); border: 2px solid #f1c40f;
+            padding: 15px 25px; border-radius: 10px; text-align: left;
+        }
+        #metaInventory .title { font-size: 18px; color: #f1c40f; font-weight: bold; margin-bottom: 10px; }
+        #metaInventory .item { font-size: 16px; color: white; margin: 5px 0; }
+
+        #charDescText {
+            font-size: 26px; color: #ecf0f1; margin-bottom: 50px; height: 35px;
+            font-weight: bold; text-shadow: 0 0 10px rgba(255,255,255,0.2);
+        }
+        .char-list { display: flex; gap: 25px; margin-bottom: 60px; }
+        .char-item {
+            width: 140px; height: 180px; background: #2c3e50; border: 3px solid #34495e; border-radius: 12px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            cursor: pointer; transition: transform 0.1s, border-color 0.1s;
+        }
+        .char-item:hover { transform: translateY(-10px); border-color: #95a5a6; }
+        .char-item.active { border-color: #e74c3c; background: #34495e; box-shadow: 0 0 20px rgba(231,76,60,0.6); }
+        .char-item .avatar { font-size: 60px; margin-bottom: 15px; }
+        .char-item .char-name { font-size: 18px; font-weight: bold; color: white; }
+        #startPrompt { font-size: 24px; color: #f1c40f; animation: blinker 1.5s linear infinite; display: none; font-weight: bold; margin-bottom: 15px; }
+        .esc-hint { color: #bdc3c7; font-size: 16px; }
+        @keyframes blinker { 50% { opacity: 0.3; } }
+
+        /* 暂停、死亡、撤离菜单 UI 共同样式 */
+        #pauseScreen, #gameOverUI, #extractionUI {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 50; 
+            flex-direction: column; justify-content: center; align-items: center; 
+        }
+        .pause-title { font-size: 50px; color: white; margin-bottom: 40px; font-weight: bold; letter-spacing: 5px; }
+        .gameover-title { font-size: 60px; color: #e74c3c; margin-bottom: 20px; font-weight: bold; letter-spacing: 5px; text-shadow: 0 0 10px rgba(231,76,60,0.5); }
+        .extraction-title { font-size: 60px; color: #2ecc71; margin-bottom: 20px; font-weight: bold; letter-spacing: 5px; text-shadow: 0 0 10px rgba(46, 204, 113, 0.5); }
+        
+        .gameover-stats { font-size: 24px; color: white; margin-bottom: 40px; line-height: 1.5;}
+        
+        .pause-btn {
+            background: #2c3e50; border: 2px solid #34495e; border-radius: 8px; 
+            width: 250px; padding: 15px; margin: 10px; cursor: pointer; 
+            font-size: 20px; color: white; font-weight: bold; 
+            transition: transform 0.1s, border-color 0.1s;
+        }
+        .pause-btn:hover { transform: scale(1.05); border-color: #f1c40f; background: #34495e; }
+
+        /* 资源进度条 */
+        .res-bar { display: inline-block; width: 80px; height: 7px; background: #333; border-radius: 3px; vertical-align: middle; margin-left: 8px; position: relative; overflow: hidden; border: 1px solid #555; }
+        .res-bar-fill { display: block; height: 100%; border-radius: 2px; background: #2ecc71; transition: width 0.1s; }
+        .res-bar-full { animation: barFullFlash 0.35s ease-in-out infinite alternate; }
+        @keyframes barFullFlash { 0% { opacity: 0.3; background: #2ecc71; } 100% { opacity: 1; background: #f1c40f; } }
+
+        /* 物资充足闪烁提示 */
+        .cost-ok { color: #2ecc71 !important; }
+
+        /* 低血量红色闪烁遮罩 */
+        #lowHpOverlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 15;
+            background: radial-gradient(ellipse at center, transparent 60%, rgba(231, 76, 60, 0.35) 100%);
+            animation: lowHpPulse 0.6s ease-in-out infinite alternate;
+            border: 8px solid transparent;
+            box-sizing: border-box;
+        }
+        #lowHpOverlay.active {
+            display: block;
+            border-color: rgba(231, 76, 60, 0.6);
+        }
+        @keyframes lowHpPulse {
+            0% { opacity: 0.4; }
+            100% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="xpBarContainer"><div id="xpBarFill"></div></div>
+    <div id="levelText">Lv. 1</div>
+
+    <div id="ui">
+        <div class="stat">🌲 木材: <span id="woodCount" style="color:#2ecc71;">0</span> &nbsp; | &nbsp; 💎 矿石: <span id="stoneCount" style="color:#95a5a6;">0</span></div>
+        <div class="stat">❤️ 血量: <span id="hpBar" style="color:#2ecc71;">100</span> / <span id="maxHpBar">100</span></div>
+        <div class="stat">⚔️ 伤害: <span id="dmgStat">15</span> &nbsp; | &nbsp; 🗼 塔伤: <span id="turretDmgStat">15</span></div>
+        <hr style="border-color:#555; margin:10px 0;">
+        <div class="stat" style="color: #f1c40f;">🎒 贵重品: <span id="lootStat" style="font-weight: normal; color: white;">无</span></div>
+        <hr style="border-color:#555; margin:10px 0;">
+        <div class="stat">⏱️ 存活: <span id="timeStat">0</span>s &nbsp;|&nbsp; <span id="warning">☀️ 白天</span></div>
+        <div id="heatUI">🏃 威胁度: <span id="heatLevel" style="color:#2ecc71;">正常</span></div>
+        <hr style="border-color:#555; margin:10px 0;">
+        <div class="hint">
+            <span class="highlight-key">[鼠标左键]</span> 建造墙壁(1石材) 拖拽连续建造<br>
+            <span class="highlight-key">[长按空格]</span> 蓄力造塔: <span id="costUiText">5木+2矿</span><span class="res-bar" id="barTurret"><span class="res-bar-fill" id="barTurretFill"></span></span><br>
+            <span class="highlight-key">[ 1 ]</span> 伐木机 (<span id="woodBotCount">0</span>/5): 15木+5矿 <span class="res-bar" id="barWoodBot"><span class="res-bar-fill" id="barWoodBotFill"></span></span><span style="color:#2ecc71;">伤害+1/台</span><br>
+            <span class="highlight-key">[ 2 ]</span> 采矿机 (<span id="stoneBotCount">0</span>/5): 10木+10矿 <span class="res-bar" id="barStoneBot"><span class="res-bar-fill" id="barStoneBotFill"></span></span><span style="color:#2ecc71;">回血/台</span><br>
+            <span class="highlight-key">[ 3 ]</span> 收集机 (<span id="xpBotCount">0</span>/5): 15木+15矿 <span class="res-bar" id="barXpBot"><span class="res-bar-fill" id="barXpBotFill"></span></span><span style="color:#2ecc71;">经验+20%/台</span><br>
+            <span class="highlight-key">[ 4 ]</span> 诱饵雷 (<span id="hunterBotCount">0</span>/3): 1木+1矿 <span class="res-bar" id="barHunter"><span class="res-bar-fill" id="barHunterFill"></span></span><span style="color:#e74c3c;">自爆猎手</span><br>
+            <span class="highlight-key">[ESC]</span> 暂停游戏
+        </div>
+    </div>
+    
+    <div id="levelUpScreen">
+        <div id="levelUpTitle">等级提升！</div>
+        <div style="color: #2ecc71; margin-bottom: 20px; font-size: 18px; font-weight: bold;">(你已恢复全部生命值，基础属性全面提升)</div>
+        <div class="cards-container" id="cardsContainer"></div>
+    </div>
+
+    <div id="charSelectUI">
+        <div id="metaInventory">
+            <div class="title">🏦 局外仓库</div>
+            <div class="item">🟡 旧时代硬币: <span id="metaCoinsUI">0</span></div>
+            <div class="item">💽 数据核心: <span id="metaCoresUI">0</span></div>
+        </div>
+
+        <div id="charDescText">请选择出战角色</div>
+        <div class="char-list">
+            <div class="char-item" onclick="selectChar(0)">
+                <div class="avatar">🏃</div>
+                <div class="char-name">逃亡的人</div>
+            </div>
+            <div class="char-item" onclick="selectChar(1)">
+                <div class="avatar">🔒</div>
+                <div class="char-name">?</div>
+            </div>
+            <div class="char-item" onclick="selectChar(2)">
+                <div class="avatar">🔒</div>
+                <div class="char-name">?</div>
+            </div>
+            <div class="char-item" onclick="selectChar(3)">
+                <div class="avatar">🔒</div>
+                <div class="char-name">?</div>
+            </div>
+            <div class="char-item" onclick="selectChar(4)">
+                <div class="avatar">🔒</div>
+                <div class="char-name">?</div>
+            </div>
+        </div>
+        <div id="startPrompt">按下 空格键(Space) 开始游戏</div>
+        <div class="esc-hint">按下 ESC 返回标题界面</div>
+    </div>
+
+    <div id="pauseScreen">
+        <div class="pause-title">游戏暂停</div>
+        <div class="pause-btn" onclick="resumeGame()">返回游戏 (ESC)</div>
+        <div class="pause-btn" onclick="restartGame()">重新游戏</div>
+        <div class="pause-btn" onclick="exitToStart()">退出至开始界面</div>
+    </div>
+
+    <div id="gameOverUI">
+        <div class="gameover-title">你倒在了荒野中</div>
+        <div class="gameover-stats" id="finalStats">存活时间: 0 秒 | 最终等级: 1<br><span style="color:#e74c3c; font-size:18px;">(携带的物资已全部遗失)</span></div>
+        <div class="pause-btn" onclick="restartGame()">重新游戏</div>
+        <div class="pause-btn" onclick="exitToStart()">退出至开始界面</div>
+    </div>
+
+    <div id="extractionUI">
+        <div class="extraction-title">逃亡成功！</div>
+        <div class="gameover-stats" id="extractionStats">存活时间: 0 秒<br>带出的物资: 无</div>
+        <div class="pause-btn" onclick="restartGame()">再次深入荒野</div>
+        <div class="pause-btn" onclick="exitToStart()">返回基地 (角色界面)</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    <div id="lowHpOverlay"></div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const WORLD_SIZE = 3000;
+    const DAY_NIGHT_CYCLE = 3600; 
+    const DAY_LENGTH = 2400;      
+    
+    const camera = { x: 0, y: 0 };
+    let gameState = 'start'; 
+    let frameCount = 0; 
+    let lockedTarget = null; 
+
+    // ==========================================
+    // 局外数据读取与保存
+    // ==========================================
+    let metaData = { coins: 0, cores: 0 };
+    try {
+        let saved = localStorage.getItem('escape_meta');
+        if (saved) metaData = JSON.parse(saved);
+    } catch(e) { console.error("读取存档失败"); }
+
+    function saveMeta() {
+        try { localStorage.setItem('escape_meta', JSON.stringify(metaData)); } catch(e) {}
+        updateMetaUI();
+    }
+
+    function updateMetaUI() {
+        document.getElementById('metaCoinsUI').innerText = metaData.coins;
+        document.getElementById('metaCoresUI').innerText = metaData.cores;
+    }
+
+    // 角色选择系统
+    let selectedCharId = null;
+    const charDescriptions = [
+        "忘了自己是谁，只有想活下去的本能",
+        "？？？",
+        "？？？",
+        "？？？",
+        "？？？"
+    ];
+
+    function selectChar(id) {
+        selectedCharId = id;
+        document.getElementById('charDescText').innerText = charDescriptions[id];
+        
+        let items = document.querySelectorAll('.char-item');
+        items.forEach((item, index) => {
+            if (index === id) item.classList.add('active');
+            else item.classList.remove('active');
+        });
+        
+        if (id === 0) {
+            document.getElementById('startPrompt').style.display = 'block';
+        } else {
+            document.getElementById('startPrompt').style.display = 'none';
+        }
+    }
+
+    const player = {
+        x: 1500, y: 1500, size: 20, speed: 5.5,
+        hp: 100, maxHp: 100,
+        wood: 0, stone: 0,
+        shootTimer: 0, shootCooldown: 25, damage: 15,
+        turretChannel: 0, channelX: 0, channelY: 0,
+        history: [], heat: 0,
+        level: 1, xp: 0, maxXp: 10, pickupRange: 80,
+        turretWoodCost: 5, turretStoneCost: 2, 
+        turretCooldown: 35, turretRange: 250, turretDamage: 15,
+        woodBots: 0, stoneBots: 0, xpBots: 0, hunterBots: 0,
+        autoHunter: false, autoHunterTimer: 0,
+        loot: null
+    };
+
+    let entities = { enemies: [], bullets: [], buildings: [], xps: [], bots: [], effects: [], pickups: [], walls: [] };
+    let extractionPoint = { x: 1500, y: 1500, radius: 120, progress: 0, maxProgress: 900 }; // 15秒 (60fps * 15)
+
+    // 游戏重置、暂停、死亡 逻辑处理
+    function resetGameData() {
+        Object.assign(player, {
+            x: 1500, y: 1500, speed: 5.5,
+            hp: 100, maxHp: 100,
+            wood: 0, stone: 0,
+            shootTimer: 0, shootCooldown: 25, damage: 15, 
+            history: [], heat: 0,
+            level: 1, xp: 0, maxXp: 10, pickupRange: 80,
+            turretWoodCost: 5, turretStoneCost: 2, 
+            turretCooldown: 35, turretRange: 250, turretDamage: 15,
+            woodBots: 0, stoneBots: 0, xpBots: 0, hunterBots: 0,
+            autoHunter: false, autoHunterTimer: 0,
+            loot: null,
+            turretChannel: 0, channelX: 0, channelY: 0
+        });
+        entities = { enemies: [], bullets: [], buildings: [], xps: [], bots: [], effects: [], pickups: [], walls: [] };
+        extractionPoint.progress = 0;
+        frameCount = 0;
+        lockedTarget = null;
+        leftMouseDown = false;
+        wallCooldown = 0;
+        spawnInitialMap();
+        
+        document.getElementById("xpBarFill").style.width = "0%";
+        document.getElementById("levelText").innerText = "Lv. 1";
+        document.getElementById("lootStat").innerText = "无";
+    }
+
+    function resumeGame() {
+        gameState = 'playing';
+        document.getElementById("pauseScreen").style.display = "none";
+    }
+
+    function restartGame() {
+        resetGameData();
+        gameState = 'playing';
+        document.getElementById("pauseScreen").style.display = "none";
+        document.getElementById("gameOverUI").style.display = "none"; 
+        document.getElementById("extractionUI").style.display = "none"; 
+        document.getElementById("ui").style.display = "block"; 
+    }
+
+    function exitToStart() {
+        resetGameData();
+        gameState = 'start';
+        document.getElementById("pauseScreen").style.display = "none";
+        document.getElementById("gameOverUI").style.display = "none"; 
+        document.getElementById("extractionUI").style.display = "none"; 
+        document.getElementById("ui").style.display = "none";
+        
+        selectedCharId = null;
+        document.querySelectorAll('.char-item').forEach(item => item.classList.remove('active'));
+        document.getElementById('charDescText').innerText = "请选择出战角色";
+        document.getElementById('startPrompt').style.display = "none";
+        updateMetaUI(); // 刷新UI
+    }
+
+    function showGameOver() {
+        if (gameState === 'gameover') return;
+        gameState = 'gameover';
+        document.getElementById("gameOverUI").style.display = "flex";
+        document.getElementById("finalStats").innerHTML = `存活时间: ${Math.floor(frameCount/60)} 秒  |  最终等级: ${player.level}<br><span style="color:#e74c3c; font-size:18px;">(携带的物资已全部遗失)</span>`;
+    }
+
+    function showExtractionSuccess() {
+        if (gameState === 'extracted') return;
+        gameState = 'extracted';
+        document.getElementById("extractionUI").style.display = "flex";
+        
+        let lootResult = "空手而归";
+        if (player.loot === '旧时代硬币') {
+            metaData.coins++;
+            lootResult = "<span style='color:#f1c40f;'>带回了 [旧时代硬币] x1</span>";
+        } else if (player.loot === '数据核心') {
+            metaData.cores++;
+            lootResult = "<span style='color:#9b59b6; font-weight:bold;'>成功带回了极其稀有的 [数据核心] x1 !</span>";
+        }
+        
+        saveMeta(); // 存入局外仓库
+
+        document.getElementById("extractionStats").innerHTML = `存活时间: ${Math.floor(frameCount/60)} 秒<br>${lootResult}`;
+    }
+
+    const upgradePool = [
+        { name: "🗼 威力强化", desc: "炮塔子弹伤害 +10", action: () => player.turretDamage += 10 },
+        { name: "⚙️ 齿轮润滑", desc: "炮塔射击冷却减少 15%", action: () => player.turretCooldown *= 0.85 },
+        { name: "📡 雷达增压", desc: "炮塔索敌范围 +40", action: () => { player.turretRange += 40; entities.buildings.forEach(b => b.range = player.turretRange); } },
+        { name: "📉 模块化装配", desc: "造塔消耗 -1木 -1矿\n(最低消耗不低于1)", action: () => {
+            player.turretWoodCost = Math.max(1, player.turretWoodCost - 1);
+            player.turretStoneCost = Math.max(1, player.turretStoneCost - 1);
+        }},
+        { name: "🔥 穿甲弹头", desc: "炮塔子弹伤害 +20%", action: () => player.turretDamage *= 1.2 },
+        { name: "⚡ 极速伺服", desc: "炮塔射击冷却减少 20%", action: () => player.turretCooldown *= 0.8 },
+        { name: "🎒 货运扩容", desc: "所有机器人的\n资源运载容量 +10", action: () => { entities.bots.forEach(b => b.capacity += 10); } },
+        { name: "🛠️ 强化合金", desc: "所有机器人的\n最大血量 +50", action: () => { entities.bots.forEach(b => { b.maxHp += 50; b.hp += 50; }); } },
+        { name: "💣 自动布雷", desc: "禁止手动建造诱饵雷(按键4失效)\n每1.2秒自动消耗1木+1矿部署一颗", action: () => { player.autoHunter = true; player.autoHunterTimer = 0; } }
+    ];
+
+    function triggerLevelUp() {
+        gameState = 'levelup';
+        document.getElementById("levelUpScreen").style.display = "flex";
+        const container = document.getElementById("cardsContainer");
+        container.innerHTML = '';
+
+        let shuffled = [...upgradePool].sort(() => 0.5 - Math.random());
+        let choices = shuffled.slice(0, 3);
+
+        choices.forEach(choice => {
+            let card = document.createElement("div");
+            card.className = "card";
+            card.innerHTML = `<div class="card-title">${choice.name}</div><div class="card-desc">${choice.desc}</div>`;
+            card.onclick = () => {
+                choice.action(); 
+                document.getElementById("levelUpScreen").style.display = "none";
+                gameState = 'playing'; 
+            };
+            container.appendChild(card);
+        });
+    }
+
+    function spawnInitialMap() {
+        // 初始地图生成（预留）
+    }
+
+    function createBot(type) {
+        if (type === 'hunter') {
+            return { type: 'hunter', x: player.x, y: player.y, size: 6, speed: 13, state: 'hunt', target: null, hp: 25, maxHp: 25 };
+        }
+        return {
+            type: type,
+            x: player.x, y: player.y, size: 8, speed: 7,
+            state: 'search',
+            target: null,
+            load: 0, capacity: 20,
+            hp: 60, maxHp: 60
+        };
+    }
+
+    window.addEventListener("mousedown", e => {
+        if(gameState !== 'playing') return;
+        let clickX = e.clientX + camera.x;
+        let clickY = e.clientY + camera.y;
+
+        // 左键：建造墙壁 + 开始拖拽
+        if (player.stone >= 1 && wallCooldown <= 0) {
+            player.stone--;
+            entities.walls.push({ x: clickX, y: clickY, size: 16, hp: 80, maxHp: 80 });
+            wallCooldown = 5;
+            lastWallX = clickX;
+            lastWallY = clickY;
+        }
+        leftMouseDown = true;
+    });
+
+    // 鼠标左键拖拽：沿路径连续建造墙壁
+    window.addEventListener("mousemove", e => {
+        mouseWorldX = e.clientX + camera.x;
+        mouseWorldY = e.clientY + camera.y;
+        if (gameState !== 'playing' || !leftMouseDown) return;
+        if (player.stone < 1 || wallCooldown > 0) return;
+        if (Math.hypot(mouseWorldX - lastWallX, mouseWorldY - lastWallY) < 12) return;
+        player.stone--;
+        entities.walls.push({ x: mouseWorldX, y: mouseWorldY, size: 16, hp: 80, maxHp: 80 });
+        wallCooldown = 5;
+        lastWallX = mouseWorldX;
+        lastWallY = mouseWorldY;
+    });
+
+    window.addEventListener("mouseup", e => {
+        if (e.button === 0) leftMouseDown = false;
+    });
+
+    window.addEventListener("contextmenu", e => e.preventDefault());
+
+    let keys = {};
+    let leftMouseDown = false, lastWallX = 0, lastWallY = 0, wallCooldown = 0;
+    let mouseWorldX = 0, mouseWorldY = 0;
+    window.addEventListener("keydown", e => {
+        if (e.code === "Escape") {
+            if (gameState === 'char_select') {
+                gameState = 'start';
+                document.getElementById("charSelectUI").style.display = "none";
+                selectedCharId = null;
+                document.querySelectorAll('.char-item').forEach(item => item.classList.remove('active'));
+                document.getElementById('charDescText').innerText = "请选择出战角色";
+                document.getElementById('startPrompt').style.display = "none";
+            } 
+            else if (gameState === 'playing') {
+                gameState = 'paused';
+                document.getElementById("pauseScreen").style.display = "flex";
+            } 
+            else if (gameState === 'paused') {
+                resumeGame(); 
+            }
+            return;
+        }
+
+        if (gameState === 'start') {
+            if (e.code === "Space") { 
+                updateMetaUI(); // 进入时刷新UI仓库数据
+                gameState = 'char_select'; 
+                document.getElementById("charSelectUI").style.display = "flex";
+            }
+            return;
+        }
+
+        if (gameState === 'char_select') {
+            if (e.code === "Space" && selectedCharId === 0) { 
+                gameState = 'playing'; 
+                document.getElementById("charSelectUI").style.display = "none";
+                document.getElementById("ui").style.display = "block"; 
+            }
+            return;
+        }
+
+        keys[e.key.toLowerCase()] = true;
+        
+        if(gameState === 'playing') {
+            if (e.code === "Space" && player.wood >= player.turretWoodCost && player.stone >= player.turretStoneCost) {
+                if (player.turretChannel === 0) {
+                    player.turretChannel = 1;
+                    player.channelX = player.x;
+                    player.channelY = player.y;
+                }
+            }
+            if (e.code === "Digit1" && player.wood >= 15 && player.stone >= 5 && player.woodBots < 5) {
+                player.wood -= 15; player.stone -= 5;
+                player.woodBots++;
+                entities.bots.push(createBot('wood'));
+            }
+            if (e.code === "Digit2" && player.wood >= 10 && player.stone >= 10 && player.stoneBots < 5) {
+                player.wood -= 10; player.stone -= 10;
+                player.stoneBots++;
+                entities.bots.push(createBot('stone'));
+            }
+            if (e.code === "Digit3" && player.wood >= 15 && player.stone >= 15 && player.xpBots < 5) {
+                player.wood -= 15; player.stone -= 15;
+                player.xpBots++;
+                entities.bots.push(createBot('xp'));
+            }
+            if (e.code === "Digit4" && !player.autoHunter && player.wood >= 1 && player.stone >= 1 && player.hunterBots < 3) {
+                player.wood -= 1; player.stone -= 1;
+                player.hunterBots++;
+                entities.bots.push(createBot('hunter'));
+            }
+        }
+    });
+    window.addEventListener("keyup", e => {
+        keys[e.key.toLowerCase()] = false;
+        if (e.code === "Space") player.turretChannel = 0;
+    });
+
+    function update() {
+        if(gameState !== 'playing') return; 
+        frameCount++;
+
+
+        // 玩家移动
+        if (keys['w']) player.y -= player.speed;
+        if (keys['s']) player.y += player.speed;
+        if (keys['a']) player.x -= player.speed;
+        if (keys['d']) player.x += player.speed;
+        player.x = Math.max(0, Math.min(WORLD_SIZE, player.x));
+        player.y = Math.max(0, Math.min(WORLD_SIZE, player.y));
+
+        // 炮塔蓄力：移动则取消，30帧后建造
+        if (player.turretChannel > 0) {
+            if (player.x !== player.channelX || player.y !== player.channelY ||
+                player.wood < player.turretWoodCost || player.stone < player.turretStoneCost) {
+                player.turretChannel = 0; // 移动或资源不足 -> 取消
+            } else {
+                player.turretChannel++;
+                if (player.turretChannel >= 30) {
+                    player.wood -= player.turretWoodCost;
+                    player.stone -= player.turretStoneCost;
+                    entities.buildings.push({ x: player.x, y: player.y, range: player.turretRange, shootTimer: 0, hp: 120, maxHp: 120 });
+                    player.turretChannel = 0;
+                }
+            }
+        }
+
+        // 墙壁建造冷却递减
+        if (wallCooldown > 0) wallCooldown--;
+
+        camera.x = player.x - canvas.width / 2;
+        camera.y = player.y - canvas.height / 2;
+
+        // 【新增】常驻撤离点（迫降舱）逻辑
+        if (Math.hypot(player.x - extractionPoint.x, player.y - extractionPoint.y) < extractionPoint.radius) {
+            extractionPoint.progress++;
+            if (extractionPoint.progress >= extractionPoint.maxProgress) {
+                showExtractionSuccess();
+            }
+        } else {
+            extractionPoint.progress = Math.max(0, extractionPoint.progress - 2); // 离开范围快速衰减
+        }
+
+
+        player.history.push({x: player.x, y: player.y});
+        if (player.history.length > 180) { 
+            let oldPos = player.history.shift();
+            let dist = Math.hypot(player.x - oldPos.x, player.y - oldPos.y);
+            if (dist < 150) player.heat = Math.min(100, player.heat + 0.4);
+            else player.heat = Math.max(0, player.heat - 0.6);
+        }
+
+        let heatSpan = document.getElementById("heatLevel");
+        if(player.heat > 80) { heatSpan.innerText = "极高"; heatSpan.style.color = "#e74c3c"; }
+        else if(player.heat > 40) { heatSpan.innerText = "升高"; heatSpan.style.color = "#f39c12"; }
+        else { heatSpan.innerText = "正常"; heatSpan.style.color = "#2ecc71"; }
+
+        let cycleFrame = frameCount % DAY_NIGHT_CYCLE;
+        let isNight = cycleFrame > DAY_LENGTH;
+        document.getElementById("warning").innerHTML = isNight ? "🌙 <span style='color:#9b59b6;'>夜晚 (怪物暴走)</span>" : "☀️ <span style='color:#f1c40f;'>白天 (发育时间)</span>";
+
+        let baseSpawnRate = Math.max(12, 35 - Math.floor(frameCount / 200));
+        if(isNight) baseSpawnRate = Math.floor(baseSpawnRate * 0.35);
+        let finalSpawnRate = Math.max(3, Math.floor(baseSpawnRate * (1 - (player.heat / 200))));
+
+        if(frameCount > 30 && frameCount % finalSpawnRate === 0) {
+            const angle = Math.random() * Math.PI * 2;
+            const spawnRadius = Math.max(canvas.width, canvas.height) * 0.45;
+            
+            let isKamikaze = Math.random() < 0.15;
+            let monsterMaxHp = 20 + Math.floor(frameCount / 1800) * 15;
+
+            let baseHp = isKamikaze ? monsterMaxHp * 0.6 : monsterMaxHp;
+            if (isNight) baseHp *= 0.5; // 夜晚刷新的怪物血量减半
+
+            entities.enemies.push({
+                type: isKamikaze ? 'kamikaze' : 'normal',
+                x: player.x + Math.cos(angle) * spawnRadius,
+                y: player.y + Math.sin(angle) * spawnRadius,
+                hp: baseHp,
+                maxHp: baseHp,
+                speed: (2.2 + (frameCount / 6000) + (isNight ? 1.2 : 0)) * (isKamikaze ? 1.6 : 1),
+                angle: 0,
+                spawnedAtNight: isNight,
+                sunBurned: false
+            });
+        }
+
+        // 每帧重置自爆怪锁定标记，让诱饵雷分散目标
+        for (let e of entities.enemies) { if (e.type === 'kamikaze') e._targeted = false; }
+
+        for (let i = entities.bots.length - 1; i >= 0; i--) {
+            let bot = entities.bots[i];
+            // 诱饵雷机器人：主动寻找自爆怪并触发引爆
+            if (bot.type === 'hunter') {
+                let kamikaze = findNearest(bot, entities.enemies.filter(e => e.type === 'kamikaze' && !e._targeted), 800);
+                if (kamikaze) {
+                    kamikaze._targeted = true;
+                    let a = Math.atan2(kamikaze.y - bot.y, kamikaze.x - bot.x);
+                    bot.x += Math.cos(a) * bot.speed;
+                    bot.y += Math.sin(a) * bot.speed;
+                } else {
+                    // 没有自爆怪时跟随玩家
+                    let dist = Math.hypot(player.x - bot.x, player.y - bot.y);
+                    if (dist > 60) {
+                        let a = Math.atan2(player.y - bot.y, player.x - bot.x);
+                        bot.x += Math.cos(a) * bot.speed;
+                        bot.y += Math.sin(a) * bot.speed;
+                    }
+                }
+                if (bot.hp <= 0) { player.hunterBots--; entities.bots.splice(i, 1); }
+                continue;
+            }
+            if (bot.state === 'search') {
+                let validTargets = bot.type === 'xp' ? entities.xps : entities.pickups.filter(p => p.type === bot.type);
+                bot.target = findNearest(bot, validTargets, Infinity);
+                if (bot.target) bot.state = 'move_to_res';
+            }
+            else if (bot.state === 'move_to_res') {
+                let validTargets = bot.type === 'xp' ? entities.xps : entities.pickups;
+                if (!bot.target || !validTargets.includes(bot.target)) {
+                    bot.target = null;
+                    bot.state = 'search';
+                    continue;
+                }
+                let dist = Math.hypot(bot.x - bot.target.x, bot.y - bot.target.y);
+                if (dist < 4 + bot.size + 5) {
+                    if (bot.type === 'xp') {
+                        let idx = entities.xps.indexOf(bot.target);
+                        if (idx > -1) { entities.xps.splice(idx, 1); bot.load++; }
+                    } else {
+                        let idx = entities.pickups.indexOf(bot.target);
+                        if (idx > -1) {
+                            bot.load += entities.pickups[idx].amount;
+                            entities.pickups.splice(idx, 1);
+                        }
+                    }
+                    bot.target = null;
+                    bot.state = bot.load >= bot.capacity ? 'return' : 'search';
+                } else {
+                    let angle = Math.atan2(bot.target.y - bot.y, bot.target.x - bot.x);
+                    bot.x += Math.cos(angle) * bot.speed;
+                    bot.y += Math.sin(angle) * bot.speed;
+                }
+            }
+            else if (bot.state === 'return') {
+                let dist = Math.hypot(bot.x - player.x, bot.y - player.y);
+                if (dist < player.size + bot.size + 10) {
+                    if (bot.type === 'wood') player.wood += bot.load;
+                    else if (bot.type === 'stone') player.stone += bot.load;
+                    else if (bot.type === 'xp') player.xp += bot.load * (1 + player.xpBots * 0.2);
+                    bot.load = 0;
+                    bot.state = 'search';
+                } else {
+                    let angle = Math.atan2(player.y - bot.y, player.x - bot.x);
+                    bot.x += Math.cos(angle) * bot.speed;
+                    bot.y += Math.sin(angle) * bot.speed;
+                }
+            }
+
+            if (bot.hp <= 0) {
+                if (bot.type === 'wood') player.woodBots--;
+                else if (bot.type === 'stone') player.stoneBots--;
+                else if (bot.type === 'xp') player.xpBots--;
+                entities.bots.splice(i, 1);
+            }
+        }
+
+        for (let i = entities.buildings.length - 1; i >= 0; i--) {
+            if (entities.buildings[i].hp <= 0) {
+                entities.effects.push({x: entities.buildings[i].x, y: entities.buildings[i].y, r: 10, maxR: 30, life: 1.0, color: '241, 196, 15', isExplosion: false});
+                entities.buildings.splice(i, 1);
+            }
+        }
+
+        for (let i = entities.walls.length - 1; i >= 0; i--) {
+            if (entities.walls[i].hp <= 0) {
+                entities.effects.push({x: entities.walls[i].x, y: entities.walls[i].y, r: 8, maxR: 20, life: 1.0, color: '149, 165, 166', isExplosion: false});
+                entities.walls.splice(i, 1);
+            }
+        }
+
+        // 吸引地面掉落物 (木材/石材/战利品 自动飞向玩家)
+        for(let i = entities.pickups.length - 1; i >= 0; i--) {
+            let p = entities.pickups[i];
+            let dist = Math.hypot(player.x - p.x, player.y - p.y);
+            p.life--;
+            if (p.life <= 0) { entities.pickups.splice(i, 1); continue; }
+            if (dist < player.pickupRange) {
+                let angle = Math.atan2(player.y - p.y, player.x - p.x);
+                p.x += Math.cos(angle) * 8;
+                p.y += Math.sin(angle) * 8;
+                if (dist < player.size + 10) {
+                    if (p.type === 'loot') {
+                        player.loot = p.lootType;
+                    } else {
+                        if (p.type === 'wood') player.wood += p.amount;
+                        else if (p.type === 'stone') player.stone += p.amount;
+                    }
+                    entities.pickups.splice(i, 1);
+                }
+            }
+        }
+
+        for(let i = entities.xps.length - 1; i >= 0; i--) {
+            let xp = entities.xps[i];
+            let dist = Math.hypot(player.x - xp.x, player.y - xp.y);
+            if (dist < player.pickupRange) {
+                let angle = Math.atan2(player.y - xp.y, player.x - xp.x);
+                xp.x += Math.cos(angle) * 8;
+                xp.y += Math.sin(angle) * 8;
+                
+                if (dist < player.size + 10) {
+                    player.xp += 1 + player.xpBots * 0.2;
+                    entities.xps.splice(i, 1);
+                }
+            }
+        }
+
+        // 【新增】石材机器人：被动生命恢复
+        if (player.stoneBots > 0 && player.hp < player.maxHp) {
+            player.hp = Math.min(player.maxHp, player.hp + player.stoneBots * 0.03);
+        }
+
+        // 自动布雷：升级后每1.2秒自动消耗资源造诱饵雷
+        if (player.autoHunter) {
+            player.autoHunterTimer++;
+            if (player.autoHunterTimer >= 72 && player.wood >= 1 && player.stone >= 1 && player.hunterBots < 3) {
+                player.wood -= 1; player.stone -= 1;
+                player.hunterBots++;
+                entities.bots.push(createBot('hunter'));
+                player.autoHunterTimer = 0;
+            }
+        }
+
+        if (player.xp >= player.maxXp) {
+            player.xp -= player.maxXp;
+            player.maxXp = Math.floor(player.maxXp * 1.5);
+            player.level++;
+
+            player.maxHp += 10;
+            player.hp = player.maxHp; 
+            player.speed *= 1.02; 
+            player.damage += 2; 
+            player.shootCooldown *= 0.95; 
+            player.pickupRange = Math.min(player.pickupRange * 1.20, Math.min(canvas.width, canvas.height) / 3);
+            triggerLevelUp();
+        }
+
+        updateCombat();
+
+        // 白天对夜晚残留怪物造成太阳伤害，被灼烧后掉落大幅降低
+        if (!isNight) {
+            for (let i = entities.enemies.length - 1; i >= 0; i--) {
+                let e = entities.enemies[i];
+                if (e.spawnedAtNight) {
+                    e.hp -= Math.max(0.02, e.maxHp * 0.0008);
+                    e.sunBurned = true;
+                    if (e.hp <= 0) {
+                        entities.enemies.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        for (let i = entities.effects.length - 1; i >= 0; i--) {
+            let eff = entities.effects[i];
+            if (eff.isExplosion) {
+                eff.life -= 0.05;
+            } else {
+                eff.r += (eff.maxR - eff.r) * 0.2; 
+                eff.life -= 0.05;
+            }
+            if (eff.life <= 0) entities.effects.splice(i, 1);
+        }
+
+        if (lockedTarget && !entities.enemies.includes(lockedTarget)) {
+            lockedTarget = null;
+        }
+
+        // UI 更新
+        document.getElementById("woodCount").innerText = player.wood;
+        document.getElementById("stoneCount").innerText = player.stone;
+        document.getElementById("hpBar").innerText = Math.ceil(player.hp);
+        document.getElementById("maxHpBar").innerText = Math.ceil(player.maxHp);
+        document.getElementById("hpBar").style.color = (player.hp > player.maxHp * 0.3) ? "#2ecc71" : "#e74c3c";
+        document.getElementById("dmgStat").innerText = Math.floor(player.damage + player.woodBots);
+        document.getElementById("turretDmgStat").innerText = Math.floor(player.turretDamage);
+        document.getElementById("timeStat").innerText = Math.floor(frameCount / 60); 
+        document.getElementById("costUiText").innerText = `${player.turretWoodCost}木+${player.turretStoneCost}矿`;
+        document.getElementById("woodBotCount").innerText = player.woodBots;
+        document.getElementById("stoneBotCount").innerText = player.stoneBots;
+        document.getElementById("xpBotCount").innerText = player.xpBots;
+        document.getElementById("hunterBotCount").innerText = player.hunterBots;
+
+        // 更新资源进度条（取两种资源中最低的百分比）
+        let updateBar = (fillId, woodAmt, woodNeed, stoneAmt, stoneNeed) => {
+            let el = document.getElementById(fillId);
+            if (!el) return;
+            let woodPct = Math.min(1, woodAmt / (woodNeed || 1));
+            let stonePct = Math.min(1, stoneAmt / (stoneNeed || 1));
+            let pct = Math.min(woodPct, stonePct) * 100;
+            el.style.width = pct + '%';
+            el.className = 'res-bar-fill' + (pct >= 100 ? ' res-bar-full' : '');
+        };
+        updateBar('barTurretFill', player.wood, player.turretWoodCost, player.stone, player.turretStoneCost);
+        updateBar('barWoodBotFill', player.wood, 15, player.stone, 5);
+        updateBar('barStoneBotFill', player.wood, 10, player.stone, 10);
+        updateBar('barXpBotFill', player.wood, 15, player.stone, 15);
+        updateBar('barHunterFill', player.wood, 1, player.stone, 1);
+
+        document.getElementById("xpBarFill").style.width = `${(player.xp / player.maxXp) * 100}%`;
+        document.getElementById("levelText").innerText = `Lv. ${player.level}`;
+
+        // 低血量闪烁（HTML遮罩，不受canvas状态影响）
+        let lowHpEl = document.getElementById('lowHpOverlay');
+        if (lowHpEl) {
+            let hpPct = player.hp / player.maxHp;
+            if (gameState === 'playing' && player.hp > 0 && hpPct < 0.2) {
+                lowHpEl.classList.add('active');
+            } else {
+                lowHpEl.classList.remove('active');
+            }
+        }
+        
+        let lootDisplay = player.loot ? (player.loot === '旧时代硬币' ? '🟡 旧时代硬币' : '💽 数据核心') : '无';
+        document.getElementById("lootStat").innerText = lootDisplay;
+        if(player.loot === '数据核心') document.getElementById("lootStat").style.color = '#9b59b6';
+        else if(player.loot) document.getElementById("lootStat").style.color = '#f1c40f';
+        else document.getElementById("lootStat").style.color = 'white';
+    }
+
+    function getPrioritizedTarget(src, enemies, range) {
+        if (lockedTarget && enemies.includes(lockedTarget) && Math.hypot(src.x - lockedTarget.x, src.y - lockedTarget.y) < range) {
+            return lockedTarget; 
+        }
+        return findNearest(src, enemies, range);
+    }
+
+    function updateCombat() {
+        player.shootTimer++;
+        if(player.shootTimer > player.shootCooldown) {
+            let target = getPrioritizedTarget(player, entities.enemies, 500);
+            if(target) { fireBullet(player, target, '#ffffff', player.damage + player.woodBots); player.shootTimer = 0; }
+        }
+
+        for(let b of entities.buildings) {
+            b.shootTimer++;
+            if(b.shootTimer > player.turretCooldown) {
+                let target = getPrioritizedTarget(b, entities.enemies, player.turretRange);
+                if(target) { 
+                    fireBullet(b, target, '#f1c40f', player.turretDamage); 
+                    b.shootTimer = 0; 
+                    b.hp -= 1;
+                }
+            }
+        }
+
+        for(let i = entities.enemies.length-1; i>=0; i--) {
+            let e = entities.enemies[i];
+            
+            let targetX, targetY;
+            if (e.type === 'kamikaze') {
+                let priorityTargets = [...entities.buildings, ...entities.bots, ...entities.walls];
+                let closestAsset = findNearest(e, priorityTargets, Infinity);
+                if (closestAsset) {
+                    targetX = closestAsset.x; targetY = closestAsset.y;
+                } else {
+                    targetX = player.x; targetY = player.y; 
+                }
+            } else {
+                targetX = player.x; targetY = player.y;
+            }
+
+            e.angle = Math.atan2(targetY - e.y, targetX - e.x);
+            e.x += Math.cos(e.angle) * e.speed;
+            e.y += Math.sin(e.angle) * e.speed;
+
+            // 墙壁碰撞：推离敌人 + 墙壁受接触伤害
+            let enemyRadius = e.type === 'kamikaze' ? 20 : 15;
+            for (let w of entities.walls) {
+                let dist = Math.hypot(e.x - w.x, e.y - w.y);
+                let minDist = enemyRadius + w.size / 2;
+                if (dist < minDist && dist > 0) {
+                    let overlap = minDist - dist;
+                    let nx = (e.x - w.x) / dist;
+                    let ny = (e.y - w.y) / dist;
+                    e.x += nx * overlap;
+                    e.y += ny * overlap;
+                    w.hp -= 0.3;
+                }
+            }
+
+            if (e.type === 'kamikaze') {
+                let detonate = false;
+                if (Math.hypot(player.x - e.x, player.y - e.y) < player.size + 15) detonate = true;
+                
+                if (!detonate) {
+                    for(let b of entities.buildings) if (Math.hypot(b.x - e.x, b.y - e.y) < 30) { detonate = true; break; }
+                }
+                if (!detonate) {
+                    for(let bot of entities.bots) if (Math.hypot(bot.x - e.x, bot.y - e.y) < 15) { detonate = true; break; }
+                }
+                if (!detonate) {
+                    for(let w of entities.walls) if (Math.hypot(w.x - e.x, w.y - e.y) < 25) { detonate = true; break; }
+                }
+
+            if (detonate) {
+                let explosionRadius = 80;
+                entities.effects.push({x: e.x, y: e.y, r: explosionRadius, maxR: explosionRadius, life: 1.0, color: '231, 76, 60', isExplosion: true});
+
+                if (Math.hypot(player.x - e.x, player.y - e.y) < explosionRadius) {
+                    player.hp -= 50;
+                    if(player.hp <= 0) showGameOver();
+                }
+                for (let b of entities.buildings) {
+                    if (Math.hypot(b.x - e.x, b.y - e.y) < explosionRadius) b.hp -= 50;
+                }
+                for (let bot of entities.bots) {
+                    if (Math.hypot(bot.x - e.x, bot.y - e.y) < explosionRadius) bot.hp -= 50;
+                }
+                for (let w of entities.walls) {
+                    if (Math.hypot(w.x - e.x, w.y - e.y) < explosionRadius) w.hp -= 50;
+                }
+                generateDrops(e.x, e.y, e.sunBurned);
+
+                entities.enemies.splice(i, 1);
+                continue;
+            }
+            }
+            // 所有怪物接触伤害（自爆未引爆时也造成接触伤害）
+            if(Math.hypot(player.x - e.x, player.y - e.y) < player.size + 12) {
+                player.hp -= 0.5;
+                if(player.hp <= 0) showGameOver();
+            }
+            for(let bot of entities.bots) {
+                if (Math.hypot(bot.x - e.x, bot.y - e.y) < bot.size + 12) {
+                    bot.hp -= 0.8;
+                }
+            }
+        }
+
+        for(let i = entities.bullets.length-1; i>=0; i--) {
+            let b = entities.bullets[i];
+            b.x += b.vx; b.y += b.vy; b.life--;
+            if (b.life <= 0) { entities.bullets.splice(i, 1); continue; }
+
+            let hit = false;
+            for(let j = entities.enemies.length-1; j>=0; j--) {
+                let e = entities.enemies[j];
+                let hitRadius = e.type === 'kamikaze' ? 20 : 15; 
+                if(Math.hypot(b.x - e.x, b.y - e.y) < hitRadius) {
+                    e.hp -= b.damage; 
+                    entities.bullets.splice(i, 1);
+                    hit = true;
+                    if(e.hp <= 0) {
+                        generateDrops(e.x, e.y, e.sunBurned);
+                        entities.enemies.splice(j, 1);
+                    }
+                    break;
+                }
+            }
+            if(hit) continue;
+        }
+    }
+
+    function generateDrops(x, y, sunBurned) {
+        let cycleFrame = frameCount % DAY_NIGHT_CYCLE;
+        let isNight = cycleFrame > DAY_LENGTH;
+
+        let xpCount = 1;
+        let woodChance, stoneChance, lootChance;
+
+        if (sunBurned) {
+            // 被太阳灼烧的怪物掉落大幅降低
+            xpCount = 0;
+            woodChance = 0.03;
+            stoneChance = 0.03;
+            lootChance = 0.001;
+        } else if (isNight) {
+            // 夜晚：倾向掉经验（2-3个），物资少
+            xpCount = 2 + Math.floor(Math.random() * 2);
+            woodChance = 0.20;
+            stoneChance = 0.20;
+            lootChance = 0.005;
+        } else {
+            // 白天：倾向掉物资，经验少
+            xpCount = 1;
+            woodChance = 0.50;
+            stoneChance = 0.40;
+            lootChance = 0.03;
+        }
+
+        for (let i = 0; i < xpCount; i++) {
+            let ang = Math.random() * Math.PI * 2;
+            entities.xps.push({x: x + Math.cos(ang) * 15, y: y + Math.sin(ang) * 15});
+        }
+
+        let r = Math.random();
+        let sa = Math.random() * Math.PI * 2;
+        let sr = 22 + Math.random() * 18;
+
+        // === 主物资掉落 ===
+        let mainType = null;
+        let mainAmount = 0;
+
+        if (r < woodChance) {
+            mainType = 'wood';
+            mainAmount = 1 + Math.floor(Math.random() * 3);
+            entities.pickups.push({x: x + Math.cos(sa)*sr, y: y + Math.sin(sa)*sr, type: 'wood', amount: mainAmount, life: 600, maxLife: 600});
+        } else if (r < woodChance + stoneChance) {
+            mainType = 'stone';
+            mainAmount = 1 + Math.floor(Math.random() * 3);
+            entities.pickups.push({x: x + Math.cos(sa)*sr, y: y + Math.sin(sa)*sr, type: 'stone', amount: mainAmount, life: 600, maxLife: 600});
+        } else if (r < woodChance + stoneChance + lootChance) {
+            entities.pickups.push({x: x + Math.cos(sa)*sr, y: y + Math.sin(sa)*sr, type: 'loot', lootType: '旧时代硬币', life: 600, maxLife: 600});
+        }
+
+        // === 次物资掉落（与主物资同类型，量减半，白天概率更高） ===
+        if (mainType && !sunBurned) {
+            let subChance = isNight ? 0.12 : 0.35;
+            if (Math.random() < subChance) {
+                let subAmount = Math.max(1, Math.floor(mainAmount * (0.2 + Math.random() * 0.3)));
+                let subAng = Math.random() * Math.PI * 2;
+                let subR = 25 + Math.random() * 20;
+                entities.pickups.push({
+                    x: x + Math.cos(subAng) * subR,
+                    y: y + Math.sin(subAng) * subR,
+                    type: mainType,
+                    amount: subAmount,
+                    life: 600, maxLife: 600
+                });
+            }
+        }
+    }
+
+    function findNearest(src, list, range) {
+        let nearest = null; let minDist = range;
+        for(let item of list) {
+            let d = Math.hypot(src.x - item.x, src.y - item.y);
+            if(d < minDist) { minDist = d; nearest = item; }
+        }
+        return nearest;
+    }
+
+    function fireBullet(src, target, color, dmg) {
+        let angle = Math.atan2(target.y - src.y, target.x - src.x);
+        entities.bullets.push({ x: src.x, y: src.y, vx: Math.cos(angle)*12, vy: Math.sin(angle)*12, color: color, life: 80, damage: dmg });
+    }
+
+    function draw() {
+        ctx.clearRect(0,0, canvas.width, canvas.height);
+        
+        camera.x = player.x - canvas.width / 2;
+        camera.y = player.y - canvas.height / 2;
+
+        ctx.save();
+        ctx.translate(-camera.x, -camera.y);
+
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.05)"; ctx.lineWidth = 2;
+        for(let i=0; i<=WORLD_SIZE; i+=100) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, WORLD_SIZE); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(WORLD_SIZE, i); ctx.stroke();
+        }
+
+        // ==============================
+        // 绘制：常驻撤离点 (迫降舱)
+        // ==============================
+        let ep = extractionPoint;
+        let pulseAlpha = (Math.sin(performance.now() / 300) + 1) / 2 * 0.3 + 0.1;
+        ctx.fillStyle = `rgba(46, 204, 113, ${pulseAlpha})`;
+        ctx.beginPath(); ctx.arc(ep.x, ep.y, ep.radius, 0, Math.PI*2); ctx.fill();
+        
+        ctx.strokeStyle = "#2ecc71"; ctx.lineWidth = 2; ctx.setLineDash([10, 10]);
+        ctx.beginPath(); ctx.arc(ep.x, ep.y, ep.radius, 0, Math.PI*2); ctx.stroke();
+        ctx.setLineDash([]);
+        
+        // 撤离进度条
+        if (ep.progress > 0) {
+            let barW = 80;
+            ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(ep.x - barW/2, ep.y - 20, barW, 8);
+            ctx.fillStyle = "#2ecc71"; ctx.fillRect(ep.x - barW/2, ep.y - 20, barW * (ep.progress / ep.maxProgress), 8);
+            ctx.fillStyle = "white"; ctx.font = "bold 12px 'Segoe UI'"; ctx.textAlign = "center";
+            ctx.fillText("呼叫撤离飞船...", ep.x, ep.y - 28);
+        }
+
+        // ==============================
+        // 绘制：掉落物 — 大圆 + 文字，一眼区分
+        // ==============================
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for(let p of entities.pickups) {
+            let fade = Math.min(1, p.life / 120);
+            ctx.globalAlpha = fade;
+            let color, text, txtColor = '#fff';
+            let r = 12;
+            if (p.type === 'wood')     { color = '#CD853F'; text = '木'; r = 8 + Math.min(p.amount, 8) * 2; }
+            else if (p.type === 'stone') { color = '#708090'; text = '石'; r = 8 + Math.min(p.amount, 8) * 2; }
+            else if (p.lootType === '数据核心') { color = '#9B59B6'; text = '◆'; r = 14; }
+            else                        { color = '#FFD700'; text = '$'; txtColor = '#8B6914'; r = 14; }
+
+            // 发光（仅战利品）
+            if (p.type === 'loot') {
+                ctx.save();
+                let gl = (Math.sin(performance.now() / 200) + 1) / 2 * 0.4 + 0.6;
+                ctx.shadowBlur = 20 * gl;
+                ctx.shadowColor = color;
+            }
+            // 大圆
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+            // 边框
+            ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+            // 文字
+            ctx.fillStyle = txtColor;
+            ctx.fillText(text, p.x, p.y + 1);
+
+            if (p.type === 'loot') ctx.restore();
+            ctx.globalAlpha = 1;
+        }
+
+        for(let b of entities.buildings) {
+            ctx.fillStyle = "#f39c12"; ctx.fillRect(b.x-15, b.y-15, 30, 30);
+            ctx.fillStyle = "#d35400"; ctx.fillRect(b.x-5, b.y-5, 10, 10);
+            ctx.beginPath(); ctx.arc(b.x, b.y, player.turretRange, 0, Math.PI*2);
+            ctx.strokeStyle = "rgba(241, 196, 15, 0.1)"; ctx.stroke();
+            
+            let barW = 28;
+            ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(b.x - barW/2, b.y - 25, barW, 4);
+            ctx.fillStyle = "#f1c40f"; ctx.fillRect(b.x - barW/2, b.y - 25, barW * (Math.max(0, b.hp) / b.maxHp), 4);
+        }
+
+        // 墙壁渲染
+        let ws = 16; // 墙壁尺寸
+        for(let w of entities.walls) {
+            ctx.fillStyle = "#7f8c8d";
+            ctx.fillRect(w.x - ws/2, w.y - ws/2, ws, ws);
+            ctx.strokeStyle = "#5d6d7e";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(w.x - ws/2, w.y - ws/2, ws, ws);
+            // 砖纹
+            ctx.strokeStyle = "rgba(0,0,0,0.2)";
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(w.x - ws/2, w.y); ctx.lineTo(w.x + ws/2, w.y); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(w.x, w.y - ws/2); ctx.lineTo(w.x, w.y + ws/2); ctx.stroke();
+            // HP 条
+            if (w.hp < w.maxHp) {
+                let barW = 18;
+                ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(w.x - barW/2, w.y - 14, barW, 3);
+                ctx.fillStyle = "#95a5a6"; ctx.fillRect(w.x - barW/2, w.y - 14, barW * (Math.max(0, w.hp) / w.maxHp), 3);
+            }
+        }
+
+        for(let bot of entities.bots) {
+            if (bot.type === 'wood') ctx.fillStyle = '#27ae60';
+            else if (bot.type === 'stone') ctx.fillStyle = '#7f8c8d';
+            else ctx.fillStyle = '#00d2d3'; 
+            
+            ctx.fillRect(bot.x - bot.size, bot.y - bot.size, bot.size*2, bot.size*2);
+            
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#000000';
+            ctx.strokeRect(bot.x - bot.size, bot.y - bot.size, bot.size*2, bot.size*2);
+            
+            ctx.fillStyle = bot.state === 'return' ? '#e74c3c' : '#3498db';
+            ctx.beginPath(); ctx.arc(bot.x, bot.y, 3, 0, Math.PI*2); ctx.fill();
+
+            if (bot.hp < bot.maxHp) {
+                let barW = 16;
+                ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(bot.x - barW/2, bot.y - 15, barW, 3);
+                ctx.fillStyle = "#e74c3c"; ctx.fillRect(bot.x - barW/2, bot.y - 15, barW * (Math.max(0, bot.hp) / bot.maxHp), 3);
+            }
+
+            if (bot.load > 0) {
+                let loadW = 16;
+                ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(bot.x - loadW/2, bot.y + 12, loadW, 3);
+                if (bot.type === 'wood') ctx.fillStyle = '#2ecc71';
+                else if (bot.type === 'stone') ctx.fillStyle = '#ecf0f1';
+                else ctx.fillStyle = '#00d2d3';
+                ctx.fillRect(bot.x - loadW/2, bot.y + 12, loadW * (bot.load / bot.capacity), 3);
+            }
+        }
+
+        for(let xp of entities.xps) {
+            ctx.fillStyle = "#00d2d3";
+            ctx.beginPath(); ctx.arc(xp.x, xp.y, 4, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "rgba(0, 210, 211, 0.3)";
+            ctx.beginPath(); ctx.arc(xp.x, xp.y, 8, 0, Math.PI*2); ctx.fill();
+        }
+
+        for(let e of entities.enemies) {
+            if (e.type === 'kamikaze') {
+                ctx.save();
+                ctx.translate(e.x, e.y);
+                ctx.rotate(e.angle);
+                
+                let glowAlpha = (Math.sin(performance.now() / 150) + 1) / 2; 
+                ctx.shadowBlur = 10 + glowAlpha * 20;
+                ctx.shadowColor = 'rgba(255, 0, 51, 1)';
+                
+                ctx.fillStyle = '#ff0033'; 
+                ctx.beginPath();
+                ctx.moveTo(14, 0); 
+                ctx.lineTo(-10, 10);
+                ctx.lineTo(-10, -10);
+                ctx.closePath();
+                ctx.fill();
+                
+                ctx.shadowBlur = 0; 
+                ctx.restore();
+            } else {
+                ctx.fillStyle = "#9b59b6";
+                ctx.beginPath(); ctx.arc(e.x, e.y, 12, 0, Math.PI*2); ctx.fill();
+            }
+
+            // 太阳灼烧特效：夜晚残留怪物在白天被灼烧
+            if (e.sunBurned) {
+                let burnGlow = (Math.sin(performance.now() / 80) + 1) / 2 * 0.4 + 0.3;
+                ctx.save();
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = 'rgba(255, 200, 50, 0.8)';
+                ctx.strokeStyle = `rgba(255, 200, 50, ${burnGlow})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(e.x, e.y, 18, 0, Math.PI * 2); ctx.stroke();
+                ctx.restore();
+            }
+
+            if (e.hp < e.maxHp) {
+                let barW = 20;
+                ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(e.x - barW/2, e.y - 20, barW, 4);
+                ctx.fillStyle = "#e74c3c"; ctx.fillRect(e.x - barW/2, e.y - 20, barW * (Math.max(0, e.hp) / e.maxHp), 4);
+            }
+            
+            if (lockedTarget === e) {
+                ctx.strokeStyle = '#e74c3c';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(e.x, e.y, 22, 0, Math.PI * 2); ctx.stroke();
+                let size = 30;
+                ctx.beginPath();
+                ctx.moveTo(e.x - size, e.y); ctx.lineTo(e.x - size + 8, e.y);
+                ctx.moveTo(e.x + size, e.y); ctx.lineTo(e.x + size - 8, e.y);
+                ctx.moveTo(e.x, e.y - size); ctx.lineTo(e.x, e.y - size + 8);
+                ctx.moveTo(e.x, e.y + size); ctx.lineTo(e.x, e.y + size - 8);
+                ctx.stroke();
+            }
+        }
+
+        for(let b of entities.bullets) {
+            ctx.fillStyle = b.color;
+            ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI*2); ctx.fill();
+        }
+        
+        for(let eff of entities.effects) {
+            if (eff.isExplosion) {
+                ctx.fillStyle = `rgba(231, 76, 60, ${eff.life * 0.4})`;
+                ctx.beginPath(); ctx.arc(eff.x, eff.y, eff.r, 0, Math.PI*2); ctx.fill();
+                
+                ctx.strokeStyle = `rgba(255, 50, 50, ${eff.life})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(eff.x, eff.y, eff.r, 0, Math.PI*2); ctx.stroke();
+            } else {
+                ctx.fillStyle = `rgba(${eff.color || '255,255,255'}, ${eff.life * 0.6})`;
+                ctx.beginPath(); ctx.arc(eff.x, eff.y, eff.r, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        ctx.fillStyle = "#3498db";
+        ctx.beginPath(); ctx.arc(player.x, player.y, player.size, 0, Math.PI*2); ctx.fill();
+        
+        ctx.beginPath(); ctx.arc(player.x, player.y, player.pickupRange, 0, Math.PI*2);
+        ctx.strokeStyle = "rgba(0, 210, 211, 0.1)"; ctx.stroke();
+
+        let playerBarW = 28;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(player.x - playerBarW/2, player.y - 30, playerBarW, 5);
+        ctx.fillStyle = "#2ecc71"; ctx.fillRect(player.x - playerBarW/2, player.y - 30, playerBarW * (Math.max(0, player.hp) / player.maxHp), 5);
+
+        // 炮塔蓄力进度条
+        if (player.turretChannel > 0) {
+            let pct = Math.min(1, player.turretChannel / 30);
+            let barW = 36;
+            ctx.fillStyle = "rgba(0, 0, 0, 0.7)"; ctx.fillRect(player.x - barW/2, player.y + 25, barW, 6);
+            ctx.fillStyle = "#f1c40f"; ctx.fillRect(player.x - barW/2, player.y + 25, barW * pct, 6);
+            ctx.strokeStyle = "rgba(241, 196, 15, 0.5)"; ctx.lineWidth = 1;
+            ctx.strokeRect(player.x - barW/2, player.y + 25, barW, 6);
+        }
+
+        // 右键拖拽墙壁预览
+        if (leftMouseDown && player.stone >= 1) {
+            ctx.globalAlpha = 0.5;
+            ctx.fillStyle = "#95a5a6";
+            ctx.fillRect(mouseWorldX - 8, mouseWorldY - 8, 16, 16);
+            ctx.strokeStyle = "#f1c40f";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(mouseWorldX - 8, mouseWorldY - 8, 16, 16);
+            ctx.globalAlpha = 1;
+        }
+
+        ctx.restore();
+
+        if (gameState === 'playing' || gameState === 'levelup' || gameState === 'paused') {
+            let cycleFrame = frameCount % DAY_NIGHT_CYCLE;
+            let isNight = cycleFrame > DAY_LENGTH;
+            if(isNight) {
+                let nightProgress = Math.min(1, (cycleFrame - DAY_LENGTH) / 120);
+                ctx.fillStyle = `rgba(0, 0, 30, ${0.5 * nightProgress})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else if (cycleFrame < 120) {
+                let dayProgress = 1 - (cycleFrame / 120);
+                ctx.fillStyle = `rgba(0, 0, 30, ${0.5 * dayProgress})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            if (player.hp > 0 && player.hp < player.maxHp * 0.2) {
+                let flashAlpha = (Math.sin(performance.now() / 150) + 1) / 2 * 0.6;
+                let borderWidth = 20; 
+                ctx.strokeStyle = `rgba(231, 76, 60, ${flashAlpha})`; ctx.lineWidth = borderWidth;
+                ctx.strokeRect(borderWidth / 2, borderWidth / 2, canvas.width - borderWidth, canvas.height - borderWidth);
+            }
+        }
+
+        if (gameState === 'start') {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.75)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#e74c3c"; ctx.font = "bold 60px 'Segoe UI'"; ctx.textAlign = "center";
+            ctx.fillText("逃 亡", canvas.width/2, canvas.height/2 - 40);
+            
+            let alpha = (Math.sin(performance.now() / 250) + 1) / 2 * 0.7 + 0.3; 
+            ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`; ctx.font = "24px 'Segoe UI'";
+            ctx.fillText("按下 空格键(Space) 选择角色", canvas.width/2, canvas.height/2 + 40);
+            ctx.fillStyle = "#bdc3c7"; ctx.font = "16px 'Segoe UI'";
+            ctx.fillText("操作提示: WASD移动 | 长按空格蓄力建塔 | 鼠标左键造墙(拖拽连建) | 数字键造机器人", canvas.width/2, canvas.height/2 + 100);
+        }
+    }
+
+    let lastTime = 0;
+    const LOGIC_FPS = 60;
+    const FRAME_INTERVAL = 1000 / LOGIC_FPS;
+    let accumulator = 0;
+
+    function gameLoop(currentTime) {
+        requestAnimationFrame(gameLoop); 
+        if (!lastTime) lastTime = currentTime;
+        let deltaTime = currentTime - lastTime; 
+        lastTime = currentTime;
+
+        accumulator += deltaTime;
+        if (accumulator > 1000) accumulator = 1000;
+
+        while (accumulator >= FRAME_INTERVAL) {
+            update(); 
+            accumulator -= FRAME_INTERVAL;
+        }
+        draw(); 
+    }
+
+    spawnInitialMap(); 
+    requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
